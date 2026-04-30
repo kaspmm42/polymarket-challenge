@@ -26,3 +26,4 @@ EMA_FAST_PERIOD         = int(os.getenv("EMA_FAST_PERIOD", "3"))
 EMA_SLOW_PERIOD         = int(os.getenv("EMA_SLOW_PERIOD", "8"))
 
 TRADING_ENABLED         = os.getenv("TRADING_ENABLED", "0") == "1"
+INITIAL_BANKROLL        = float(os.getenv("INITIAL_BANKROLL", "40.70"))

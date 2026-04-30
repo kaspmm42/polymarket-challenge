@@ -1,34 +1,16 @@
 from py_clob_client.client import ClobClient
 from py_clob_client.constants import POLYGON
-from py_clob_client.clob_types import ApiCreds, OrderArgs, OrderType
+from py_clob_client.clob_types import OrderArgs, OrderType
 import config
 
 def build_client() -> ClobClient:
-    creds = ApiCreds(
-        api_key=config.API_KEY,
-        api_secret=config.API_SECRET,
-        api_passphrase=config.API_PASSPHRASE,
-    )
+    # L1 auth: only private key, no CLOB API keys needed
     return ClobClient(
         host=config.CLOB_API_URL,
         key=config.PRIVATE_KEY,
         chain_id=POLYGON,
-        creds=creds,
-        signature_type=2,
+        signature_type=0,
     )
-
-def get_balance(client: ClobClient) -> float:
-    try:
-        from py_clob_client.clob_types import BalanceAllowanceParams, AssetType
-        result = client.get_balance_allowance(
-            BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
-        )
-        raw = result.get("balance", 0) if isinstance(result, dict) else getattr(result, "balance", 0)
-        val = float(raw)
-        return val / 1e6 if val > 1e4 else val
-    except Exception as e:
-        print(f"[client] balance error: {e}")
-        return 0.0
 
 def get_best_ask(client: ClobClient, token_id: str) -> float | None:
     try:
