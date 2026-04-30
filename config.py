@@ -1,0 +1,28 @@
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
+
+PRIVATE_KEY     = os.getenv("PRIVATE_KEY", "")
+API_KEY         = os.getenv("POLY_API_KEY", "")
+API_SECRET      = os.getenv("POLY_API_SECRET", "")
+API_PASSPHRASE  = os.getenv("POLY_API_PASSPHRASE", "")
+
+CLOB_API_URL    = "https://clob.polymarket.com"
+GAMMA_API_URL   = "https://gamma-api.polymarket.com"
+
+MIN_EDGE                = float(os.getenv("MIN_EDGE", "0.08"))
+KELLY_FRACTION_BASE     = float(os.getenv("KELLY_FRACTION_BASE", "0.30"))
+KELLY_FRACTION_HIGH     = float(os.getenv("KELLY_FRACTION_HIGH", "0.50"))
+KELLY_HIGH_THRESHOLD    = float(os.getenv("KELLY_HIGH_THRESHOLD", "0.20"))
+MAX_POSITION_PCT        = float(os.getenv("MAX_POSITION_PCT", "0.40"))
+MIN_POSITION_USDC       = float(os.getenv("MIN_POSITION_USDC", "2.0"))
+
+SIGNAL_INTERVAL_SEC     = int(os.getenv("SIGNAL_INTERVAL_SEC", "10"))
+LARGE_TRADE_THRESHOLD   = float(os.getenv("LARGE_TRADE_THRESHOLD", "50000"))
+LIQUIDATION_WINDOW_SEC  = int(os.getenv("LIQUIDATION_WINDOW_SEC", "60"))
+LARGE_TRADE_WINDOW_SEC  = int(os.getenv("LARGE_TRADE_WINDOW_SEC", "30"))
+EMA_FAST_PERIOD         = int(os.getenv("EMA_FAST_PERIOD", "3"))
+EMA_SLOW_PERIOD         = int(os.getenv("EMA_SLOW_PERIOD", "8"))
+
+TRADING_ENABLED         = os.getenv("TRADING_ENABLED", "0") == "1"
