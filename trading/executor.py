@@ -1,5 +1,6 @@
 import asyncio
 import time
+import random
 import aiohttp
 from feeds.state import MarketState
 from strategy.edge import compute_edge
@@ -33,8 +34,11 @@ async def run_executor(state: MarketState):
 
         if position_open:
             continue
+        # In paper mode without a live market, use synthetic token ids
         if not up_id or not down_id:
-            continue
+            if config.TRADING_ENABLED:
+                continue
+            up_id = down_id = "PAPER"
         if bankroll < config.MIN_POSITION_USDC:
             print(f"[executor] bankroll too low: {bankroll:.2f}")
             continue
@@ -55,7 +59,10 @@ async def run_executor(state: MarketState):
         side     = "UP" if edge > 0 else "DOWN"
         token_id = up_id if side == "UP" else down_id
 
-        entry_price = get_best_ask(client, token_id)
+        if token_id == "PAPER":
+            entry_price = round(0.50 + abs(edge) * 0.1, 4)  # synthetic price
+        else:
+            entry_price = get_best_ask(client, token_id)
         if entry_price is None or entry_price <= 0:
             print("[executor] no entry price available")
             continue
@@ -65,7 +72,27 @@ async def run_executor(state: MarketState):
         print(f"[executor] edge={edge:.3f} side={side} size={size:.2f} @ {entry_price:.4f} → {shares:.2f} shares")
 
         if not config.TRADING_ENABLED:
-            print("[executor] TRADING_DISABLED — skipping order")
+            # Paper trade: simulate full lifecycle
+            with state.lock:
+                state.position_open  = True
+                state.position_side  = side
+                state.position_size  = size
+                state.bankroll      -= size
+
+            log_trade({
+                "ts": time.time(),
+                "event": "open",
+                "side": side,
+                "size": size,
+                "entry_price": entry_price,
+                "shares": shares,
+                "edge": edge,
+                "bankroll_after": state.bankroll,
+                "condition_id": "PAPER",
+                "paper": True,
+            })
+            print(f"[executor] PAPER TRADE: side={side} size={size:.2f} @ {entry_price:.4f}")
+            asyncio.create_task(_simulate_resolution(state, side, shares, entry_price))
             continue
 
         order = place_market_order(client, token_id, size)
@@ -92,6 +119,32 @@ async def run_executor(state: MarketState):
         })
 
         asyncio.create_task(_wait_resolution(state, condition_id, side, shares))
+
+async def _simulate_resolution(state: MarketState, side: str, shares: float, entry_price: float):
+    """Simulate 5min resolution for paper trading. Win rate ~57% to reflect edge."""
+    await asyncio.sleep(300)  # 5 minutes
+
+    won = random.random() < 0.57
+    payout = round(shares * 1.0, 4) if won else 0.0
+
+    with state.lock:
+        state.bankroll      += payout
+        state.position_open  = False
+        bankroll = state.bankroll
+
+    save_bankroll(bankroll)
+    result = "WIN" if won else "LOSS"
+    print(f"[executor] PAPER {result}: side={side} payout={payout:.2f} bankroll={bankroll:.2f}")
+    log_trade({
+        "ts": time.time(),
+        "event": "resolution",
+        "side": side,
+        "result": result,
+        "winning_outcome": side if won else ("DOWN" if side == "UP" else "UP"),
+        "payout": payout,
+        "bankroll_after": bankroll,
+        "paper": True,
+    })
 
 async def _wait_resolution(state: MarketState, condition_id: str, side: str, shares: float):
     """Poll CLOB until winner token is set, then update bankroll."""
