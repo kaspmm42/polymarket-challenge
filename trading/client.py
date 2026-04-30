@@ -4,13 +4,19 @@ from py_clob_client.clob_types import OrderArgs, OrderType
 import config
 
 def build_client() -> ClobClient:
-    # L1 auth: only private key, no CLOB API keys needed
     return ClobClient(
         host=config.CLOB_API_URL,
         key=config.PRIVATE_KEY,
         chain_id=POLYGON,
         signature_type=0,
     )
+
+def setup_allowances(client: ClobClient) -> None:
+    try:
+        client.set_allowances()
+        print("[client] USDC allowances set")
+    except Exception as e:
+        print(f"[client] allowance setup: {e}")
 
 def get_best_ask(client: ClobClient, token_id: str) -> float | None:
     try:
