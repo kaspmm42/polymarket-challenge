@@ -6,6 +6,7 @@ from strategy.edge import compute_edge
 from strategy.sizing import kelly_size
 from trading.client import build_client, place_market_order, get_best_ask, setup_allowances
 from monitor.logger import log_trade
+from monitor.state_persist import load_bankroll, save_bankroll
 import config
 
 CLOB_SAMPLING_URL = f"{config.CLOB_API_URL}/sampling-markets"
@@ -17,7 +18,7 @@ async def run_executor(state: MarketState):
     await asyncio.get_event_loop().run_in_executor(None, setup_allowances, client)
 
     with state.lock:
-        state.bankroll = config.INITIAL_BANKROLL
+        state.bankroll = load_bankroll(config.INITIAL_BANKROLL)
     print(f"[executor] starting bankroll: {state.bankroll:.2f} USDC")
 
     while True:
@@ -132,6 +133,7 @@ async def _wait_resolution(state: MarketState, condition_id: str, side: str, sha
                     state.position_open  = False
                     bankroll = state.bankroll
 
+                save_bankroll(bankroll)
                 result = "WIN" if won else "LOSS"
                 print(f"[executor] {result}: side={side} winner={winning_outcome} payout={payout:.2f} bankroll={bankroll:.2f}")
                 log_trade({
