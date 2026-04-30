@@ -1,1 +1,4 @@
 {"ts": 1777567036.9703658, "event": "open", "side": "DOWN", "size": 5.92, "entry_price": 0.5291, "shares": 11.1888, "edge": -0.2911186282834369, "bankroll_after": 34.78, "condition_id": "PAPER", "paper": true}
+{"ts": 1777567336.9742434, "event": "resolution", "side": "DOWN", "result": "LOSS", "winning_outcome": "UP", "payout": 0.0, "bankroll_after": 34.78, "paper": true}
+{"ts": 1777567387.3494427, "event": "open", "side": "UP", "size": 5.43, "entry_price": 0.5312, "shares": 10.2221, "edge": 0.31207285645480787, "bankroll_after": 29.35, "condition_id": "PAPER", "paper": true}
+{"ts": 1777567414.4126937, "event": "open", "side": "UP", "size": 5.19, "entry_price": 0.5298, "shares": 9.7961, "edge": 0.2983667156040268, "bankroll_after": 29.59, "condition_id": "PAPER", "paper": true}

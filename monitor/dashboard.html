@@ -370,20 +370,22 @@
         container.innerHTML = '<div class="no-trades">Noch keine Trades.</div>';
       } else {
         let html = '<table class="trades-table"><thead><tr>' +
-          '<th>Zeit</th><th>Event</th><th>Seite</th><th>Einsatz / Payout</th><th>Bankroll</th>' +
+          '<th>Zeit</th><th>Ergebnis</th><th>Seite</th><th>Einsatz</th><th>P&amp;L</th><th>Bankroll</th>' +
           '</tr></thead><tbody>';
         for (const t of resolutions) {
-          const cls = t.result === 'WIN' ? 'badge-win' : t.result === 'LOSS' ? 'badge-loss' : 'badge-open';
-          const label = t.event === 'open' ? 'OPEN' : t.result || '—';
-          const amount = t.event === 'open'
-            ? fmt(t.size || 0)
-            : (t.result === 'WIN' ? '+' + fmt(t.payout || 0) : '-' + fmt(t.size || 0));
+          if (t.event === 'open') continue;
+          const cls = t.result === 'WIN' ? 'badge-win' : 'badge-loss';
+          const pnl = t.pnl !== undefined ? t.pnl : (t.result === 'WIN' ? t.payout - (t.stake||0) : -(t.stake||0));
+          const pnlStr = pnl >= 0
+            ? '<span class="badge-win">+' + fmt(pnl) + '</span>'
+            : '<span class="badge-loss">' + fmt(pnl) + '</span>';
           const bankroll = t.bankroll_after !== undefined ? fmt(t.bankroll_after) : '—';
           html += `<tr>
             <td>${fmtTime(t.ts)}</td>
-            <td class="${cls}">${label}</td>
+            <td class="${cls}">${t.result || '—'}</td>
             <td>${t.side || '—'}</td>
-            <td>${amount}</td>
+            <td>${fmt(t.stake || 0)}</td>
+            <td>${pnlStr}</td>
             <td>${bankroll}</td>
           </tr>`;
         }

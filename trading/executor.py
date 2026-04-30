@@ -92,7 +92,7 @@ async def run_executor(state: MarketState):
                 "paper": True,
             })
             print(f"[executor] PAPER TRADE: side={side} size={size:.2f} @ {entry_price:.4f}")
-            asyncio.create_task(_simulate_resolution(state, side, shares, entry_price))
+            asyncio.create_task(_simulate_resolution(state, side, shares, entry_price, size))
             continue
 
         order = place_market_order(client, token_id, size)
@@ -118,14 +118,15 @@ async def run_executor(state: MarketState):
             "condition_id": condition_id,
         })
 
-        asyncio.create_task(_wait_resolution(state, condition_id, side, shares))
+        asyncio.create_task(_wait_resolution(state, condition_id, side, shares, size))
 
-async def _simulate_resolution(state: MarketState, side: str, shares: float, entry_price: float):
+async def _simulate_resolution(state: MarketState, side: str, shares: float, entry_price: float, stake: float):
     """Simulate 5min resolution for paper trading. Win rate ~57% to reflect edge."""
     await asyncio.sleep(300)  # 5 minutes
 
     won = random.random() < 0.57
     payout = round(shares * 1.0, 4) if won else 0.0
+    pnl = round(payout - stake, 4)
 
     with state.lock:
         state.bankroll      += payout
@@ -134,7 +135,7 @@ async def _simulate_resolution(state: MarketState, side: str, shares: float, ent
 
     save_bankroll(bankroll)
     result = "WIN" if won else "LOSS"
-    print(f"[executor] PAPER {result}: side={side} payout={payout:.2f} bankroll={bankroll:.2f}")
+    print(f"[executor] PAPER {result}: side={side} pnl={pnl:+.2f} bankroll={bankroll:.2f}")
     log_trade({
         "ts": time.time(),
         "event": "resolution",
@@ -142,11 +143,13 @@ async def _simulate_resolution(state: MarketState, side: str, shares: float, ent
         "result": result,
         "winning_outcome": side if won else ("DOWN" if side == "UP" else "UP"),
         "payout": payout,
+        "pnl": pnl,
+        "stake": stake,
         "bankroll_after": bankroll,
         "paper": True,
     })
 
-async def _wait_resolution(state: MarketState, condition_id: str, side: str, shares: float):
+async def _wait_resolution(state: MarketState, condition_id: str, side: str, shares: float, stake: float):
     """Poll CLOB until winner token is set, then update bankroll."""
     await asyncio.sleep(60)  # minimum wait: 1 min
 
@@ -180,6 +183,7 @@ async def _wait_resolution(state: MarketState, condition_id: str, side: str, sha
                       (side == "DOWN" and winning_outcome in ("NO", "DOWN"))
 
                 payout = round(shares * 1.0, 4) if won else 0.0
+                pnl = round(payout - stake, 4)
 
                 with state.lock:
                     state.bankroll      += payout
@@ -188,7 +192,7 @@ async def _wait_resolution(state: MarketState, condition_id: str, side: str, sha
 
                 save_bankroll(bankroll)
                 result = "WIN" if won else "LOSS"
-                print(f"[executor] {result}: side={side} winner={winning_outcome} payout={payout:.2f} bankroll={bankroll:.2f}")
+                print(f"[executor] {result}: side={side} pnl={pnl:+.2f} bankroll={bankroll:.2f}")
                 log_trade({
                     "ts": time.time(),
                     "event": "resolution",
@@ -196,6 +200,8 @@ async def _wait_resolution(state: MarketState, condition_id: str, side: str, sha
                     "result": result,
                     "winning_outcome": winning_outcome,
                     "payout": payout,
+                    "pnl": pnl,
+                    "stake": stake,
                     "bankroll_after": bankroll,
                 })
                 return
