@@ -13,9 +13,9 @@ GAMMA_API_URL   = "https://gamma-api.polymarket.com"
 
 MIN_EDGE                = float(os.getenv("MIN_EDGE", "0.08"))
 KELLY_FRACTION_BASE     = float(os.getenv("KELLY_FRACTION_BASE", "0.30"))
-KELLY_FRACTION_HIGH     = float(os.getenv("KELLY_FRACTION_HIGH", "0.50"))
+KELLY_FRACTION_HIGH     = float(os.getenv("KELLY_FRACTION_HIGH", "0.40"))
 KELLY_HIGH_THRESHOLD    = float(os.getenv("KELLY_HIGH_THRESHOLD", "0.20"))
-MAX_POSITION_PCT        = float(os.getenv("MAX_POSITION_PCT", "0.40"))
+MAX_POSITION_PCT        = float(os.getenv("MAX_POSITION_PCT", "0.15"))
 MIN_POSITION_USDC       = float(os.getenv("MIN_POSITION_USDC", "5.0"))
 
 SIGNAL_INTERVAL_SEC     = int(os.getenv("SIGNAL_INTERVAL_SEC", "10"))

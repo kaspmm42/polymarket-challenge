@@ -7,6 +7,7 @@ def kelly_size(edge: float, bankroll: float, cfg=None) -> float:
     fraction = cfg.KELLY_FRACTION_HIGH if abs_edge >= cfg.KELLY_HIGH_THRESHOLD else cfg.KELLY_FRACTION_BASE
     size = bankroll * fraction * abs_edge
     size = min(size, bankroll * cfg.MAX_POSITION_PCT)
-    if size < cfg.MIN_POSITION_USDC:
+    if bankroll < cfg.MIN_POSITION_USDC:
         return 0.0
+    size = max(size, cfg.MIN_POSITION_USDC)
     return round(size, 2)
