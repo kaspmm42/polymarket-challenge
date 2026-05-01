@@ -1,6 +1,6 @@
 import time
 from feeds.state import MarketState
-from strategy.signals import orderbook_imbalance, liquidation_pressure, large_trade_momentum, momentum_score
+from strategy.signals import orderbook_imbalance, liquidation_pressure, large_trade_momentum, momentum_score, rsi_filter_passes
 
 def make_state(**kwargs):
     s = MarketState()
@@ -60,3 +60,33 @@ def test_momentum_score_bullish():
 def test_momentum_score_not_initialized():
     s = make_state(ema_initialized=False)
     assert momentum_score(s) == 0.0
+
+def test_rsi_filter_blocks_up_when_overbought():
+    s = MarketState()
+    s.rsi_value = 75.0
+    s.rsi_initialized = True
+    assert rsi_filter_passes(s, "UP") == False
+
+def test_rsi_filter_blocks_down_when_oversold():
+    s = MarketState()
+    s.rsi_value = 25.0
+    s.rsi_initialized = True
+    assert rsi_filter_passes(s, "DOWN") == False
+
+def test_rsi_filter_allows_up_when_not_overbought():
+    s = MarketState()
+    s.rsi_value = 65.0
+    s.rsi_initialized = True
+    assert rsi_filter_passes(s, "UP") == True
+
+def test_rsi_filter_allows_down_when_not_oversold():
+    s = MarketState()
+    s.rsi_value = 35.0
+    s.rsi_initialized = True
+    assert rsi_filter_passes(s, "DOWN") == True
+
+def test_rsi_filter_passes_when_not_initialized():
+    s = MarketState()
+    s.rsi_initialized = False
+    assert rsi_filter_passes(s, "UP") == True
+    assert rsi_filter_passes(s, "DOWN") == True

@@ -1,4 +1,5 @@
 import time
+import config as _cfg
 from feeds.state import MarketState
 
 def orderbook_imbalance(state: MarketState) -> float:
@@ -32,3 +33,12 @@ def momentum_score(state: MarketState) -> float:
     raw = (state.ema_fast - state.ema_slow) / state.ema_slow
     # normalize to [-1, 1]: typical BTC 3/8 EMA diff is <0.5%, so *200 scales it
     return max(-1.0, min(1.0, raw * 200))
+
+def rsi_filter_passes(state: MarketState, side: str) -> bool:
+    if not state.rsi_initialized:
+        return True
+    if side == "UP" and state.rsi_value > _cfg.RSI_OVERBOUGHT:
+        return False
+    if side == "DOWN" and state.rsi_value < _cfg.RSI_OVERSOLD:
+        return False
+    return True
