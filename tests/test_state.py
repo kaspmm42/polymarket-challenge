@@ -16,3 +16,9 @@ def test_state_update_bid_ask():
         s.ask_qty = 3.0
     assert s.best_bid == 70000.0
     assert s.bid_qty == 5.0
+
+def test_state_has_rsi_fields():
+    s = MarketState()
+    assert s.rsi_value == 50.0
+    assert s.rsi_initialized == False
+    assert len(s.rsi_prices) == 0

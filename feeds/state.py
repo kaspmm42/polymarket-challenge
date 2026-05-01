@@ -24,6 +24,11 @@ class MarketState:
     ema_slow: float = 0.0
     ema_initialized: bool = False
 
+    # RSI(14): rolling window of closes + computed value
+    rsi_prices: Deque[float] = field(default_factory=lambda: deque(maxlen=30))
+    rsi_value: float = 50.0
+    rsi_initialized: bool = False
+
     # Polymarket
     up_token_price: float = 0.50
     down_token_price: float = 0.50
