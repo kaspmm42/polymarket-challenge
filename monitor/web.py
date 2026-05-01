@@ -3,12 +3,12 @@ import json
 import os
 from aiohttp import web
 from feeds.state import MarketState
-from strategy.edge import compute_edge
+from strategy.edge import compute_edge_detailed
 import config
 
 DASHBOARD_HTML = os.path.join(os.path.dirname(__file__), "dashboard.html")
 
-def _load_trades(limit: int = 20) -> list:
+def _load_trades(limit: int = 50) -> list:
     path = "data/trades.jsonl"
     if not os.path.exists(path):
         return []
@@ -34,7 +34,8 @@ def _build_state_json(state: MarketState) -> dict:
         ema_slow   = state.ema_slow
         market_id  = state.market_id
 
-    edge = compute_edge(state)
+    detail = compute_edge_detailed(state)
+    edge   = detail["edge"]
 
     trades = _load_trades()
     wins   = sum(1 for t in trades if t.get("event") == "resolution" and t.get("result") == "WIN")
@@ -50,8 +51,14 @@ def _build_state_json(state: MarketState) -> dict:
         "btc_ask":       round(ask, 0),
         "up_price":      round(up_price, 4),
         "down_price":    round(down_price, 4),
-        "edge":          round(edge, 4),
+        "edge":          edge,
         "edge_side":     "UP" if edge > 0 else "DOWN",
+        "raw_score":     detail["raw_score"],
+        "polymarket_implied": detail["polymarket_implied"],
+        "signals":       detail["signals"],
+        "weights":       detail["weights"],
+        "rsi":           detail["rsi"],
+        "rsi_initialized": detail["rsi_initialized"],
         "ema_fast":      round(ema_fast, 0),
         "ema_slow":      round(ema_slow, 0),
         "position_open": pos_open,
@@ -61,7 +68,7 @@ def _build_state_json(state: MarketState) -> dict:
         "wins":          wins,
         "losses":        losses,
         "win_rate":      round(wins / total * 100, 1) if total > 0 else 0.0,
-        "trades":        trades[:10],
+        "trades":        trades[:50],
         "trading_enabled": config.TRADING_ENABLED,
     }
 

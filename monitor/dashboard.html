@@ -209,11 +209,142 @@
   }
 
   .no-trades { color: #4a6080; font-size: 12px; padding: 12px 0; }
+
+  /* ── Indicator bars ── */
+  .indicator-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid #1a2535;
+  }
+  .indicator-row:last-child { border-bottom: none; }
+
+  .ind-label {
+    width: 120px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: #4a6080;
+  }
+
+  .ind-track {
+    flex: 1;
+    height: 10px;
+    background: #1a2535;
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* centre line */
+  .ind-track::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: #2a3a50;
+  }
+
+  .ind-fill {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 5px;
+    transition: left 0.4s ease, width 0.4s ease, background 0.4s ease;
+  }
+
+  .ind-value {
+    width: 52px;
+    text-align: right;
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .ind-weight {
+    width: 32px;
+    text-align: right;
+    flex-shrink: 0;
+    font-size: 10px;
+    color: #2a3a50;
+  }
+
+  /* RSI gauge */
+  .rsi-wrap {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid #1a2535;
+  }
+
+  .rsi-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+
+  .rsi-title { font-size: 11px; color: #4a6080; }
+  .rsi-num   { font-size: 18px; font-weight: 700; }
+
+  .rsi-track {
+    position: relative;
+    height: 12px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: linear-gradient(90deg,
+      #4a1a1a 0%, #4a1a1a 15%,
+      #1a2535 15%, #1a2535 42%,
+      #1a2535 58%, #1a2535 85%,
+      #0d2a1f 85%, #0d2a1f 100%
+    );
+    margin-bottom: 4px;
+  }
+
+  .rsi-needle {
+    position: absolute;
+    top: 0;
+    width: 3px;
+    height: 100%;
+    background: #fff;
+    border-radius: 2px;
+    transform: translateX(-50%);
+    transition: left 0.4s ease;
+    box-shadow: 0 0 4px rgba(255,255,255,0.6);
+  }
+
+  .rsi-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    color: #2a3a50;
+  }
+
+  /* edge decomposition */
+  .edge-decomp {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #1a2535;
+    display: flex;
+    gap: 8px;
+  }
+
+  .decomp-box {
+    flex: 1;
+    background: #0d1a2a;
+    border-radius: 6px;
+    padding: 6px 8px;
+    text-align: center;
+  }
+
+  .decomp-box .dv { font-size: 13px; font-weight: 700; }
+  .decomp-box .dl { font-size: 9px; color: #4a6080; margin-top: 2px; }
 </style>
 </head>
 <body>
 
-<h1>⚡ POLYMARKET CHALLENGE BOT</h1>
+<h1>POLYMARKET CHALLENGE BOT</h1>
 <p class="subtitle" id="subtitle">Verbinde...</p>
 
 <div class="grid">
@@ -229,14 +360,26 @@
     <div class="progress-pct" id="progress-pct">0.00% zum Ziel</div>
   </div>
 
-  <!-- Edge -->
+  <!-- Edge summary -->
   <div class="card">
     <div class="card-title">Signal / Edge</div>
     <div class="edge-box neutral" id="edge-box">
       <div class="edge-value" id="edge-value">0.0000</div>
       <div class="edge-label" id="edge-label">kein Signal</div>
     </div>
-    <div class="stat-row">
+
+    <div class="edge-decomp">
+      <div class="decomp-box">
+        <div class="dv" id="raw-score" style="color:#7eb8f7">—</div>
+        <div class="dl">Raw Score</div>
+      </div>
+      <div class="decomp-box">
+        <div class="dv" id="poly-implied" style="color:#f6e05e">—</div>
+        <div class="dl">Poly Implied</div>
+      </div>
+    </div>
+
+    <div class="stat-row" style="margin-top:10px">
       <span class="stat-label">UP Token</span>
       <span class="stat-value" id="up-price">—</span>
     </div>
@@ -247,10 +390,6 @@
     <div class="stat-row">
       <span class="stat-label">BTC Bid/Ask</span>
       <span class="stat-value" id="btc-price">—</span>
-    </div>
-    <div class="stat-row">
-      <span class="stat-label">EMA 3/8</span>
-      <span class="stat-value" id="ema">—</span>
     </div>
   </div>
 
@@ -281,14 +420,76 @@
       <span class="stat-label">Markt</span>
       <span class="stat-value" id="market-id" style="font-size:11px;color:#4a6080">—</span>
     </div>
+    <div class="stat-row">
+      <span class="stat-label">EMA 3/8</span>
+      <span class="stat-value" id="ema">—</span>
+    </div>
   </div>
 
+</div>
+
+<!-- Indicator Panel -->
+<div class="card" style="margin-bottom:20px">
+  <div class="card-title">Indikatoren</div>
+
+  <div style="display:flex;gap:8px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid #1a2535">
+    <span style="width:120px;font-size:9px;color:#2a3a50;flex-shrink:0">Signal</span>
+    <span style="flex:1;font-size:9px;color:#2a3a50;text-align:center">Bearish ←————————→ Bullish</span>
+    <span style="width:52px;font-size:9px;color:#2a3a50;text-align:right">Wert</span>
+    <span style="width:32px;font-size:9px;color:#2a3a50;text-align:right">w</span>
+  </div>
+
+  <div class="indicator-row">
+    <span class="ind-label">Orderbook Imb.</span>
+    <div class="ind-track"><div class="ind-fill" id="bar-imbalance"></div></div>
+    <span class="ind-value" id="val-imbalance">—</span>
+    <span class="ind-weight">35%</span>
+  </div>
+
+  <div class="indicator-row">
+    <span class="ind-label">Liquidation</span>
+    <div class="ind-track"><div class="ind-fill" id="bar-liquidation"></div></div>
+    <span class="ind-value" id="val-liquidation">—</span>
+    <span class="ind-weight">30%</span>
+  </div>
+
+  <div class="indicator-row">
+    <span class="ind-label">Large Trades</span>
+    <div class="ind-track"><div class="ind-fill" id="bar-large_trade"></div></div>
+    <span class="ind-value" id="val-large_trade">—</span>
+    <span class="ind-weight">20%</span>
+  </div>
+
+  <div class="indicator-row">
+    <span class="ind-label">EMA Momentum</span>
+    <div class="ind-track"><div class="ind-fill" id="bar-momentum"></div></div>
+    <span class="ind-value" id="val-momentum">—</span>
+    <span class="ind-weight">15%</span>
+  </div>
+
+  <!-- RSI gauge -->
+  <div class="rsi-wrap">
+    <div class="rsi-header">
+      <span class="rsi-title">RSI (14)</span>
+      <span class="rsi-num" id="rsi-num">—</span>
+    </div>
+    <div class="rsi-track">
+      <div class="rsi-needle" id="rsi-needle" style="left:50%"></div>
+    </div>
+    <div class="rsi-labels">
+      <span>0</span>
+      <span style="color:#fc8181">Oversold 30</span>
+      <span>50</span>
+      <span style="color:#48bb78">Overbought 70</span>
+      <span>100</span>
+    </div>
+  </div>
 </div>
 
 <!-- Trade History -->
 <div class="card">
   <div class="card-title">Letzte Trades</div>
-  <div id="trades-container">
+  <div id="trades-container" style="max-height:480px;overflow-y:auto;">
     <div class="no-trades">Noch keine Trades.</div>
   </div>
 </div>
@@ -299,12 +500,33 @@
 </div>
 
 <script>
-  const MIN_EDGE = 0.08;
+  const MIN_EDGE = 0.13;
 
   function fmt(n) { return '$' + Number(n).toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function fmtTime(ts) {
     const d = new Date(ts * 1000);
     return d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+  }
+
+  function setBar(key, value) {
+    const fill = document.getElementById('bar-' + key);
+    const val  = document.getElementById('val-' + key);
+    if (!fill || !val) return;
+
+    // value is in [-1, 1]; map to bar:
+    //   center = 50%, width = abs(value) * 50%, left depends on sign
+    const pct   = Math.min(Math.abs(value), 1) * 50;
+    const color = value >= 0 ? '#48bb78' : '#fc8181';
+    if (value >= 0) {
+      fill.style.left  = '50%';
+      fill.style.width = pct + '%';
+    } else {
+      fill.style.left  = (50 - pct) + '%';
+      fill.style.width = pct + '%';
+    }
+    fill.style.background = color;
+    val.textContent = (value >= 0 ? '+' : '') + value.toFixed(3);
+    val.style.color = color;
   }
 
   async function refresh() {
@@ -319,7 +541,7 @@
 
       // Subtitle
       document.getElementById('subtitle').textContent =
-        (d.trading_enabled ? '🟢 LIVE TRADING' : '🟡 DRY RUN') +
+        (d.trading_enabled ? 'LIVE TRADING' : 'DRY RUN') +
         ' — Startkapital ' + fmt(d.initial);
 
       // Edge
@@ -336,36 +558,68 @@
         edgeLbl.textContent = 'kein Signal';
       }
 
+      // Edge decomposition
+      const rs = document.getElementById('raw-score');
+      const pi = document.getElementById('poly-implied');
+      rs.textContent = (d.raw_score >= 0 ? '+' : '') + d.raw_score.toFixed(4);
+      rs.style.color = d.raw_score >= 0 ? '#48bb78' : '#fc8181';
+      pi.textContent = (d.polymarket_implied >= 0 ? '+' : '') + d.polymarket_implied.toFixed(4);
+      pi.style.color = '#f6e05e';
+
       // Prices
-      document.getElementById('up-price').textContent = d.up_price.toFixed(4);
+      document.getElementById('up-price').textContent   = d.up_price.toFixed(4);
       document.getElementById('down-price').textContent = d.down_price.toFixed(4);
-      document.getElementById('btc-price').textContent =
+      document.getElementById('btc-price').textContent  =
         '$' + Number(d.btc_bid).toLocaleString('de-DE') + ' / $' + Number(d.btc_ask).toLocaleString('de-DE');
       document.getElementById('ema').textContent =
-        d.ema_fast > 0 ? '$' + Number(d.ema_fast).toLocaleString('de-DE') + ' / $' + Number(d.ema_slow).toLocaleString('de-DE') : '—';
+        d.ema_fast > 0
+          ? '$' + Number(d.ema_fast).toLocaleString('de-DE') + ' / $' + Number(d.ema_slow).toLocaleString('de-DE')
+          : '—';
+
+      // Indicator bars
+      if (d.signals) {
+        setBar('imbalance',   d.signals.imbalance);
+        setBar('liquidation', d.signals.liquidation);
+        setBar('large_trade', d.signals.large_trade);
+        setBar('momentum',    d.signals.momentum);
+      }
+
+      // RSI gauge
+      const rsiNum    = document.getElementById('rsi-num');
+      const rsiNeedle = document.getElementById('rsi-needle');
+      if (d.rsi_initialized) {
+        const rsi = d.rsi;
+        rsiNum.textContent = rsi.toFixed(1);
+        rsiNum.style.color = rsi > 70 ? '#fc8181' : rsi < 30 ? '#fc8181' : '#48bb78';
+        rsiNeedle.style.left = rsi + '%';
+      } else {
+        rsiNum.textContent = '…';
+        rsiNum.style.color = '#4a6080';
+        rsiNeedle.style.left = '50%';
+      }
 
       // Position
-      const badge = document.getElementById('position-badge');
+      const badge  = document.getElementById('position-badge');
       const sizeEl = document.getElementById('position-size');
       if (d.position_open) {
-        badge.textContent = d.position_side;
-        badge.className = 'position-badge ' + d.position_side.toLowerCase();
+        badge.textContent  = d.position_side;
+        badge.className    = 'position-badge ' + d.position_side.toLowerCase();
         sizeEl.textContent = fmt(d.position_size);
       } else {
-        badge.textContent = 'KEINE';
-        badge.className = 'position-badge none';
+        badge.textContent  = 'KEINE';
+        badge.className    = 'position-badge none';
         sizeEl.textContent = '';
       }
 
       // Stats
-      document.getElementById('wins').textContent = d.wins;
-      document.getElementById('losses').textContent = d.losses;
+      document.getElementById('wins').textContent     = d.wins;
+      document.getElementById('losses').textContent   = d.losses;
       document.getElementById('win-rate').textContent = (d.wins + d.losses) > 0 ? d.win_rate + '%' : '—';
       document.getElementById('market-id').textContent = d.market_id || '—';
 
       // Trades
-      const container = document.getElementById('trades-container');
-      const resolutions = d.trades.filter(t => t.event === 'resolution' || t.event === 'open');
+      const container   = document.getElementById('trades-container');
+      const resolutions = d.trades.filter(t => t.event === 'resolution');
       if (resolutions.length === 0) {
         container.innerHTML = '<div class="no-trades">Noch keine Trades.</div>';
       } else {
@@ -373,20 +627,18 @@
           '<th>Zeit</th><th>Ergebnis</th><th>Seite</th><th>Einsatz</th><th>P&amp;L</th><th>Bankroll</th>' +
           '</tr></thead><tbody>';
         for (const t of resolutions) {
-          if (t.event === 'open') continue;
           const cls = t.result === 'WIN' ? 'badge-win' : 'badge-loss';
           const pnl = t.pnl !== undefined ? t.pnl : (t.result === 'WIN' ? t.payout - (t.stake||0) : -(t.stake||0));
           const pnlStr = pnl >= 0
             ? '<span class="badge-win">+' + fmt(pnl) + '</span>'
             : '<span class="badge-loss">' + fmt(pnl) + '</span>';
-          const bankroll = t.bankroll_after !== undefined ? fmt(t.bankroll_after) : '—';
           html += `<tr>
             <td>${fmtTime(t.ts)}</td>
             <td class="${cls}">${t.result || '—'}</td>
             <td>${t.side || '—'}</td>
             <td>${fmt(t.stake || 0)}</td>
             <td>${pnlStr}</td>
-            <td>${bankroll}</td>
+            <td>${t.bankroll_after !== undefined ? fmt(t.bankroll_after) : '—'}</td>
           </tr>`;
         }
         html += '</tbody></table>';
@@ -394,7 +646,7 @@
       }
 
       // Status
-      document.getElementById('status-dot').className = 'dot' + (d.trading_enabled ? '' : ' disabled');
+      document.getElementById('status-dot').className  = 'dot' + (d.trading_enabled ? '' : ' disabled');
       document.getElementById('status-text').textContent =
         'Zuletzt aktualisiert: ' + new Date().toLocaleTimeString('de-DE');
 
