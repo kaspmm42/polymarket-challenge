@@ -24,8 +24,10 @@ class MarketState:
     ema_slow: float = 0.0
     ema_initialized: bool = False
 
-    # RSI(14): rolling window of closes + computed value
+    # RSI(14) — Wilder's smoothed averages
     rsi_prices: Deque[float] = field(default_factory=lambda: deque(maxlen=30))
+    rsi_avg_gain: float = 0.0
+    rsi_avg_loss: float = 0.0
     rsi_value: float = 50.0
     rsi_initialized: bool = False
 
