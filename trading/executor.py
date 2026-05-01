@@ -2,15 +2,26 @@ import asyncio
 import time
 import random
 import aiohttp
+from datetime import datetime, timezone
 from feeds.state import MarketState
 from strategy.edge import compute_edge
 from strategy.sizing import kelly_size
+from strategy.signals import rsi_filter_passes
 from trading.client import build_client, place_market_order, get_best_ask, setup_allowances
 from monitor.logger import log_trade
 from monitor.state_persist import load_bankroll, save_bankroll
 import config
 
 CLOB_SAMPLING_URL = f"{config.CLOB_API_URL}/sampling-markets"
+
+def _should_skip(state: MarketState, side: str, hour: int, cfg=None) -> bool:
+    if cfg is None:
+        cfg = config
+    if hour in cfg.HOUR_BLACKLIST:
+        return True
+    if not rsi_filter_passes(state, side):
+        return True
+    return False
 
 async def run_executor(state: MarketState):
     client = build_client()
@@ -57,6 +68,9 @@ async def run_executor(state: MarketState):
         size = min(size, bankroll)
 
         side     = "UP" if edge > 0 else "DOWN"
+        hour = datetime.now(timezone.utc).hour
+        if _should_skip(state, side, hour):
+            continue
         token_id = up_id if side == "UP" else down_id
 
         if token_id == "PAPER":
