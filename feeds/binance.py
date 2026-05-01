@@ -13,6 +13,21 @@ def _ema(prev: float, price: float, period: int) -> float:
     k = 2 / (period + 1)
     return price * k + prev * (1 - k)
 
+def _compute_rsi(prices: list, period: int = 14) -> float:
+    if len(prices) < period + 1:
+        return 50.0
+    deltas = [prices[i] - prices[i - 1] for i in range(1, len(prices))]
+    gains = sum(d for d in deltas[-period:] if d > 0)
+    losses = sum(-d for d in deltas[-period:] if d < 0)
+    avg_gain = gains / period
+    avg_loss = losses / period
+    if avg_gain == 0 and avg_loss == 0:
+        return 50.0
+    if avg_loss == 0:
+        return 100.0
+    rs = avg_gain / avg_loss
+    return round(100 - (100 / (1 + rs)), 2)
+
 async def _run_spot(state: MarketState):
     while True:
         try:
@@ -54,6 +69,10 @@ async def _run_spot(state: MarketState):
                                 else:
                                     state.ema_fast = _ema(state.ema_fast, close, config.EMA_FAST_PERIOD)
                                     state.ema_slow = _ema(state.ema_slow, close, config.EMA_SLOW_PERIOD)
+                                state.rsi_prices.append(close)
+                                state.rsi_value = _compute_rsi(list(state.rsi_prices))
+                                if len(state.rsi_prices) >= config.RSI_PERIOD + 1:
+                                    state.rsi_initialized = True
 
         except Exception as e:
             print(f"[binance spot ws error] {e} — reconnecting in 3s")
