@@ -1,9 +1,39 @@
 import asyncio
 import json
 import time
+import aiohttp
 import websockets
 from feeds.state import MarketState
 import config
+
+BINANCE_REST = "https://api.binance.com/api/v3/klines"
+
+async def _bootstrap_rsi(state: MarketState, session: aiohttp.ClientSession):
+    """Fetch last 20 1m closes from REST API and pre-populate RSI on startup."""
+    try:
+        async with session.get(
+            BINANCE_REST,
+            params={"symbol": "BTCUSDT", "interval": "1m", "limit": 20},
+            timeout=aiohttp.ClientTimeout(total=8),
+        ) as resp:
+            klines = await resp.json()
+        closes = [float(k[4]) for k in klines]
+        with state.lock:
+            for close in closes:
+                state.rsi_prices.append(close)
+                if not state.ema_initialized:
+                    state.ema_fast = close
+                    state.ema_slow = close
+                    state.ema_initialized = True
+                else:
+                    state.ema_fast = _ema(state.ema_fast, close, config.EMA_FAST_PERIOD)
+                    state.ema_slow = _ema(state.ema_slow, close, config.EMA_SLOW_PERIOD)
+            state.rsi_value = _compute_rsi(list(state.rsi_prices))
+            if len(state.rsi_prices) >= config.RSI_PERIOD + 1:
+                state.rsi_initialized = True
+        print(f"[binance] RSI bootstrap: {len(closes)} candles, RSI={state.rsi_value:.1f} init={state.rsi_initialized}")
+    except Exception as e:
+        print(f"[binance] RSI bootstrap failed: {e}")
 
 SPOT_STREAMS = "btcusdt@bookTicker/btcusdt@aggTrade/btcusdt@kline_1m"
 SPOT_WS = f"wss://stream.binance.com:9443/stream?streams={SPOT_STREAMS}"
@@ -104,6 +134,8 @@ async def _run_futures_liquidations(state: MarketState):
             await asyncio.sleep(3)
 
 async def run_binance_feeds(state: MarketState):
+    async with aiohttp.ClientSession() as session:
+        await _bootstrap_rsi(state, session)
     await asyncio.gather(
         _run_spot(state),
         _run_futures_liquidations(state),
