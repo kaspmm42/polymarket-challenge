@@ -618,27 +618,32 @@
       document.getElementById('market-id').textContent = d.market_id || '—';
 
       // Trades
-      const container   = document.getElementById('trades-container');
-      const resolutions = d.trades.filter(t => t.event === 'resolution');
-      if (resolutions.length === 0) {
+      const container = document.getElementById('trades-container');
+      if (!d.trades || d.trades.length === 0) {
         container.innerHTML = '<div class="no-trades">Noch keine Trades.</div>';
       } else {
         let html = '<table class="trades-table"><thead><tr>' +
-          '<th>Zeit</th><th>Ergebnis</th><th>Seite</th><th>Einsatz</th><th>P&amp;L</th><th>Bankroll</th>' +
+          '<th>Zeit</th><th>Erg.</th><th>Seite</th>' +
+          '<th>Edge</th><th>Entry</th><th>Shares</th>' +
+          '<th>Einsatz</th><th>P&amp;L</th><th>Bankroll</th>' +
           '</tr></thead><tbody>';
-        for (const t of resolutions) {
-          const cls = t.result === 'WIN' ? 'badge-win' : 'badge-loss';
-          const pnl = t.pnl !== undefined ? t.pnl : (t.result === 'WIN' ? t.payout - (t.stake||0) : -(t.stake||0));
-          const pnlStr = pnl >= 0
-            ? '<span class="badge-win">+' + fmt(pnl) + '</span>'
-            : '<span class="badge-loss">' + fmt(pnl) + '</span>';
+        for (const t of d.trades) {
+          const cls    = t.result === 'WIN' ? 'badge-win' : 'badge-loss';
+          const pnlStr = t.pnl >= 0
+            ? '<span class="badge-win">+' + fmt(t.pnl) + '</span>'
+            : '<span class="badge-loss">'  + fmt(t.pnl) + '</span>';
+          const edgeColor = t.edge >= 0 ? '#48bb78' : '#fc8181';
+          const edgeStr = `<span style="color:${edgeColor}">${t.edge >= 0 ? '+' : ''}${t.edge.toFixed(3)}</span>`;
           html += `<tr>
             <td>${fmtTime(t.ts)}</td>
-            <td class="${cls}">${t.result || '—'}</td>
-            <td>${t.side || '—'}</td>
-            <td>${fmt(t.stake || 0)}</td>
+            <td class="${cls}">${t.result}</td>
+            <td>${t.side}</td>
+            <td>${edgeStr}</td>
+            <td style="color:#7eb8f7">${t.entry_price.toFixed(4)}</td>
+            <td style="color:#a0aec0">${t.shares.toFixed(2)}</td>
+            <td>${fmt(t.stake)}</td>
             <td>${pnlStr}</td>
-            <td>${t.bankroll_after !== undefined ? fmt(t.bankroll_after) : '—'}</td>
+            <td>${fmt(t.bankroll_after)}</td>
           </tr>`;
         }
         html += '</tbody></table>';

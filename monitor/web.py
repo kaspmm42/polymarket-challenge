@@ -8,17 +8,36 @@ import config
 
 DASHBOARD_HTML = os.path.join(os.path.dirname(__file__), "dashboard.html")
 
-def _load_trades(limit: int = 50) -> list:
+def _load_paired_trades(limit: int = 50) -> list:
+    """Return paired open+resolution records, newest first."""
     path = "data/trades.jsonl"
     if not os.path.exists(path):
         return []
     try:
         with open(path) as f:
-            lines = f.readlines()
-        trades = [json.loads(l) for l in lines if l.strip()]
-        return trades[-limit:][::-1]
+            all_trades = [json.loads(l) for l in f if l.strip()]
     except Exception:
         return []
+
+    opens = [t for t in all_trades if t.get("event") == "open"]
+    resolutions = [t for t in all_trades if t.get("event") == "resolution"]
+
+    paired = []
+    for o, r in zip(opens, resolutions):
+        paired.append({
+            "ts":           r["ts"],
+            "side":         o.get("side", ""),
+            "result":       r.get("result", ""),
+            "edge":         round(o.get("edge", 0), 4),
+            "entry_price":  round(o.get("entry_price", 0), 4),
+            "shares":       round(o.get("shares", 0), 4),
+            "stake":        round(o.get("size", r.get("stake", 0)), 2),
+            "pnl":          round(r.get("pnl", 0), 2),
+            "bankroll_after": round(r.get("bankroll_after", 0), 2),
+            "paper":        o.get("paper", False),
+        })
+
+    return paired[-limit:][::-1]
 
 def _build_state_json(state: MarketState) -> dict:
     with state.lock:
@@ -37,9 +56,9 @@ def _build_state_json(state: MarketState) -> dict:
     detail = compute_edge_detailed(state)
     edge   = detail["edge"]
 
-    trades = _load_trades()
-    wins   = sum(1 for t in trades if t.get("event") == "resolution" and t.get("result") == "WIN")
-    losses = sum(1 for t in trades if t.get("event") == "resolution" and t.get("result") == "LOSS")
+    trades = _load_paired_trades()
+    wins   = sum(1 for t in trades if t.get("result") == "WIN")
+    losses = sum(1 for t in trades if t.get("result") == "LOSS")
     total  = wins + losses
 
     return {
@@ -68,7 +87,7 @@ def _build_state_json(state: MarketState) -> dict:
         "wins":          wins,
         "losses":        losses,
         "win_rate":      round(wins / total * 100, 1) if total > 0 else 0.0,
-        "trades":        trades[:50],
+        "trades":        trades,
         "trading_enabled": config.TRADING_ENABLED,
     }
 
