@@ -1,91 +1,95 @@
 import asyncio
+import json
+import time
 import aiohttp
 import config
 from feeds.state import MarketState
 
-CLOB_SAMPLING_URL = f"{config.CLOB_API_URL}/sampling-markets"
+GAMMA_EVENTS_URL = f"{config.GAMMA_API_URL}/events"
 CLOB_MIDPOINT_URL = f"{config.CLOB_API_URL}/midpoint"
 
 async def _find_btc_updown_market(session: aiohttp.ClientSession) -> dict | None:
-    """Find the currently active BTC Up/Down 5min market on the CLOB."""
-    next_cursor = ""
-    while True:
-        params = {"next_cursor": next_cursor} if next_cursor else {}
+    """Find the currently active BTC Up/Down 5min market via Gamma API."""
+    now = int(time.time())
+    for offset in range(0, 4):
+        ts = (now // 300) * 300 + offset * 300
+        slug = f"btc-updown-5m-{ts}"
         try:
-            async with session.get(CLOB_SAMPLING_URL, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            async with session.get(
+                GAMMA_EVENTS_URL,
+                params={"slug": slug},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=aiohttp.ClientTimeout(total=8),
+            ) as resp:
                 data = await resp.json()
+            if data and not data[0].get("closed"):
+                m = data[0]["markets"][0]
+                if m.get("acceptingOrders"):
+                    return data[0]
         except Exception as e:
-            print(f"[polymarket] sampling-markets error: {e}")
-            return None
-
-        markets = data.get("data", [])
-        for m in markets:
-            slug = (m.get("market_slug") or "").lower()
-            if "btc" in slug and ("updown" in slug or "up-down" in slug or "up_down" in slug):
-                if m.get("active") and m.get("accepting_orders") and not m.get("closed"):
-                    return m
-
-        next_cursor = data.get("next_cursor", "")
-        if not next_cursor or next_cursor == "LTE=":
-            break
-
+            print(f"[polymarket] gamma lookup {slug}: {e}")
     return None
 
-def _extract_tokens(market: dict) -> tuple[str, str, float, float]:
-    """Returns (up_token_id, down_token_id, up_price, down_price)."""
-    tokens = market.get("tokens") or []
+def _extract_tokens(event: dict) -> tuple[str, str, float, float]:
+    """Returns (up_token_id, down_token_id, up_price, down_price) from a Gamma event."""
+    m = event["markets"][0]
+    token_ids  = json.loads(m.get("clobTokenIds", "[]"))
+    outcomes   = json.loads(m.get("outcomes", '["Up","Down"]'))
+    prices_raw = json.loads(m.get("outcomePrices", "[0.5,0.5]"))
+
     up_id, down_id = "", ""
     up_price, down_price = 0.50, 0.50
 
-    for t in tokens:
-        outcome = (t.get("outcome") or "").upper()
-        tid = str(t.get("token_id") or "")
-        price = float(t.get("price") or 0.50)
-
-        # Polymarket BTC Up/Down uses "Yes"=Up, "No"=Down
-        # but slug may also use "Up"/"Down" directly
-        if outcome in ("YES", "UP"):
-            up_id = tid
-            up_price = price
-        elif outcome in ("NO", "DOWN"):
-            down_id = tid
-            down_price = price
+    for i, outcome in enumerate(outcomes):
+        tid   = token_ids[i] if i < len(token_ids) else ""
+        price = float(prices_raw[i]) if i < len(prices_raw) else 0.50
+        if outcome.lower() == "up":
+            up_id, up_price = tid, price
+        elif outcome.lower() == "down":
+            down_id, down_price = tid, price
 
     return up_id, down_id, up_price, down_price
 
 async def _fetch_midpoint(session: aiohttp.ClientSession, token_id: str) -> float:
     try:
-        async with session.get(CLOB_MIDPOINT_URL, params={"token_id": token_id},
-                               timeout=aiohttp.ClientTimeout(total=5)) as resp:
+        async with session.get(
+            CLOB_MIDPOINT_URL,
+            params={"token_id": token_id},
+            timeout=aiohttp.ClientTimeout(total=5),
+        ) as resp:
             data = await resp.json()
-            return float(data.get("mid", 0.50))
+            mid = float(data.get("mid", 0.0))
+            return mid if mid > 0 else 0.50
     except Exception:
         return 0.50
 
-async def _check_resolved(session: aiohttp.ClientSession, condition_id: str) -> tuple[bool, str]:
-    """Check if market resolved. Returns (resolved, winning_outcome)."""
+async def _check_resolved(session: aiohttp.ClientSession, slug: str) -> tuple[bool, str]:
+    """Check if market resolved via Gamma API. Returns (resolved, winning_outcome)."""
     try:
-        async with session.get(CLOB_SAMPLING_URL,
-                               params={"condition_id": condition_id},
-                               timeout=aiohttp.ClientTimeout(total=5)) as resp:
+        async with session.get(
+            GAMMA_EVENTS_URL,
+            params={"slug": slug},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=aiohttp.ClientTimeout(total=5),
+        ) as resp:
             data = await resp.json()
-        markets = data.get("data", [])
-        if not markets:
+        if not data:
             return False, ""
-        m = markets[0]
-        for t in m.get("tokens", []):
-            if t.get("winner"):
-                outcome = (t.get("outcome") or "").upper()
-                return True, outcome
-        if m.get("closed"):
-            return True, ""
+        e = data[0]
+        if not e.get("closed"):
+            return False, ""
+        m = e["markets"][0]
+        outcomes   = json.loads(m.get("outcomes", '["Up","Down"]'))
+        prices_raw = json.loads(m.get("outcomePrices", "[0.5,0.5]"))
+        for outcome, price in zip(outcomes, prices_raw):
+            if float(price) >= 1.0:
+                return True, outcome.upper()
+        return True, ""
     except Exception:
-        pass
-    return False, ""
+        return False, ""
 
 async def run_polymarket_feed(state: MarketState):
     async with aiohttp.ClientSession() as session:
-        # discover initial market
         market = None
         while market is None:
             market = await _find_btc_updown_market(session)
@@ -94,7 +98,8 @@ async def run_polymarket_feed(state: MarketState):
                 await asyncio.sleep(15)
 
         up_id, down_id, up_price, down_price = _extract_tokens(market)
-        condition_id = market.get("condition_id", "")
+        condition_id = market["markets"][0].get("conditionId", "")
+        slug = market.get("slug", "")
         with state.lock:
             state.market_id     = condition_id
             state.up_token_id   = up_id
@@ -102,9 +107,9 @@ async def run_polymarket_feed(state: MarketState):
             state.up_token_price   = up_price
             state.down_token_price = down_price
 
-        slug = market.get("market_slug", "")
-        print(f"[polymarket] market: {slug}")
-        print(f"[polymarket] UP={up_id[:16]}... DOWN={down_id[:16]}...")
+        print(f"[polymarket] market: {market.get('title','')}")
+        print(f"[polymarket] UP={up_id[:20]}... price={up_price}")
+        print(f"[polymarket] DOWN={down_id[:20]}... price={down_price}")
 
         while True:
             try:
@@ -115,9 +120,8 @@ async def run_polymarket_feed(state: MarketState):
                         state.up_token_price   = up_price
                         state.down_token_price = down_price
 
-                # check if resolved or new market available
-                resolved, _ = await _check_resolved(session, condition_id)
-                if resolved or (up_price < 0.01 and down_price < 0.01):
+                resolved, _ = await _check_resolved(session, slug)
+                if resolved or (up_price <= 0.01 and down_price <= 0.01):
                     print("[polymarket] market resolved, finding next...")
                     market = None
                     await asyncio.sleep(5)
@@ -126,14 +130,15 @@ async def run_polymarket_feed(state: MarketState):
                         if market is None:
                             await asyncio.sleep(5)
                     up_id, down_id, up_price, down_price = _extract_tokens(market)
-                    condition_id = market.get("condition_id", "")
+                    condition_id = market["markets"][0].get("conditionId", "")
+                    slug = market.get("slug", "")
                     with state.lock:
                         state.market_id     = condition_id
                         state.up_token_id   = up_id
                         state.down_token_id = down_id
                         state.up_token_price   = up_price
                         state.down_token_price = down_price
-                    print(f"[polymarket] new market: {market.get('market_slug','')}")
+                    print(f"[polymarket] new market: {market.get('title','')}")
 
             except Exception as e:
                 print(f"[polymarket feed error] {e}")
