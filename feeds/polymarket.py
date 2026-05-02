@@ -6,7 +6,7 @@ import config
 from feeds.state import MarketState
 
 GAMMA_EVENTS_URL = f"{config.GAMMA_API_URL}/events"
-CLOB_MIDPOINT_URL = f"{config.CLOB_API_URL}/midpoint"
+CLOB_PRICE_URL = f"{config.CLOB_API_URL}/price"
 
 async def _find_btc_updown_market(session: aiohttp.ClientSession) -> dict | None:
     """Find the currently active BTC Up/Down 5min market via Gamma API."""
@@ -50,18 +50,34 @@ def _extract_tokens(event: dict) -> tuple[str, str, float, float]:
 
     return up_id, down_id, up_price, down_price
 
-async def _fetch_midpoint(session: aiohttp.ClientSession, token_id: str) -> float:
+async def _fetch_prices(session: aiohttp.ClientSession, token_id: str) -> tuple[float, float, float]:
+    """Returns (mid, bid, ask)."""
     try:
         async with session.get(
-            CLOB_MIDPOINT_URL,
-            params={"token_id": token_id},
+            CLOB_PRICE_URL,
+            params={"token_id": token_id, "side": "buy"}, # side buy for bid/ask info
             timeout=aiohttp.ClientTimeout(total=5),
         ) as resp:
             data = await resp.json()
-            mid = float(data.get("mid", 0.0))
-            return mid if mid > 0 else 0.50
+            # The /price endpoint returns price for a specific size,
+            # but for bid/ask we might want orderbook or just use the mid/price returned.
+            # Actually CLOB /price?token_id=...&side=buy&amount=100 returns the price to buy.
+            # Let's use /book or multiple /price calls if needed.
+            # Simple approach: fetch buy and sell prices for a small amount.
+            buy_price = float(data.get("price", 0.0))
+        
+        async with session.get(
+            CLOB_PRICE_URL,
+            params={"token_id": token_id, "side": "sell"},
+            timeout=aiohttp.ClientTimeout(total=5),
+        ) as resp:
+            data = await resp.json()
+            sell_price = float(data.get("price", 0.0))
+            
+        mid = (buy_price + sell_price) / 2 if buy_price and sell_price else 0.50
+        return mid, sell_price, buy_price # sell_price is bid (price you get when selling), buy_price is ask
     except Exception:
-        return 0.50
+        return 0.50, 0.0, 0.0
 
 async def _check_resolved(session: aiohttp.ClientSession, slug: str) -> tuple[bool, str]:
     """Check if market resolved via Gamma API. Returns (resolved, winning_outcome)."""
@@ -114,21 +130,25 @@ async def run_polymarket_feed(state: MarketState):
         while True:
             try:
                 if up_id and down_id:
-                    up_price   = await _fetch_midpoint(session, up_id)
-                    down_price = await _fetch_midpoint(session, down_id)
+                    up_mid, up_bid, up_ask = await _fetch_prices(session, up_id)
+                    down_mid, down_bid, down_ask = await _fetch_prices(session, down_id)
                     with state.lock:
-                        state.up_token_price   = up_price
-                        state.down_token_price = down_price
+                        state.up_token_price   = up_mid
+                        state.up_bid           = up_bid
+                        state.up_ask           = up_ask
+                        state.down_token_price = down_mid
+                        state.down_bid         = down_bid
+                        state.down_ask         = down_ask
 
                 resolved, _ = await _check_resolved(session, slug)
-                if resolved or (up_price <= 0.01 and down_price <= 0.01):
+                if resolved or (up_mid <= 0.01 and down_mid <= 0.01):
                     print("[polymarket] market resolved, finding next...")
                     market = None
-                    await asyncio.sleep(5)
+                    await asyncio.sleep(2)
                     while market is None:
                         market = await _find_btc_updown_market(session)
                         if market is None:
-                            await asyncio.sleep(5)
+                            await asyncio.sleep(2)
                     up_id, down_id, up_price, down_price = _extract_tokens(market)
                     condition_id = market["markets"][0].get("conditionId", "")
                     slug = market.get("slug", "")
@@ -143,4 +163,4 @@ async def run_polymarket_feed(state: MarketState):
             except Exception as e:
                 print(f"[polymarket feed error] {e}")
 
-            await asyncio.sleep(10)
+            await asyncio.sleep(1)

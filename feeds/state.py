@@ -24,23 +24,21 @@ class MarketState:
     ema_slow: float = 0.0
     ema_initialized: bool = False
 
-    # RSI(14) — Wilder's smoothed averages
-    rsi_prices: Deque[float] = field(default_factory=lambda: deque(maxlen=30))
-    rsi_avg_gain: float = 0.0
-    rsi_avg_loss: float = 0.0
-    rsi_value: float = 50.0
-    rsi_initialized: bool = False
-
     # Polymarket
     up_token_price: float = 0.50
+    up_bid: float = 0.0
+    up_ask: float = 0.0
     down_token_price: float = 0.50
+    down_bid: float = 0.0
+    down_ask: float = 0.0
     up_token_id: str = ""
     down_token_id: str = ""
     market_id: str = ""
 
-    # Position tracking
-    position_open: bool = False
-    position_side: str = ""  # "UP" or "DOWN"
+    # Position tracking (multiple concurrent positions allowed)
+    open_positions: int = 0   # count of currently open positions
+    position_open: bool = False  # True if any position open (display only)
+    position_side: str = ""
     position_size: float = 0.0
 
     # Bankroll (updated after each resolution)

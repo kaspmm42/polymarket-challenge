@@ -25,9 +25,6 @@ LARGE_TRADE_WINDOW_SEC  = int(os.getenv("LARGE_TRADE_WINDOW_SEC", "30"))
 EMA_FAST_PERIOD         = int(os.getenv("EMA_FAST_PERIOD", "3"))
 EMA_SLOW_PERIOD         = int(os.getenv("EMA_SLOW_PERIOD", "8"))
 
-RSI_PERIOD              = int(os.getenv("RSI_PERIOD", "14"))
-RSI_OVERBOUGHT          = float(os.getenv("RSI_OVERBOUGHT", "70.0"))
-RSI_OVERSOLD            = float(os.getenv("RSI_OVERSOLD", "30.0"))
 HOUR_BLACKLIST          = [int(h) for h in os.getenv("HOUR_BLACKLIST", "3,8,21").split(",")]
 
 TRADING_ENABLED         = os.getenv("TRADING_ENABLED", "0") == "1"

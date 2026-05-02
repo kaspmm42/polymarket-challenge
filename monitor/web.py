@@ -45,7 +45,11 @@ def _build_state_json(state: MarketState) -> dict:
         bid        = state.best_bid
         ask        = state.best_ask
         up_price   = state.up_token_price
+        up_bid     = state.up_bid
+        up_ask     = state.up_ask
         down_price = state.down_token_price
+        down_bid   = state.down_bid
+        down_ask   = state.down_ask
         pos_open   = state.position_open
         pos_side   = state.position_side
         pos_size   = state.position_size
@@ -69,15 +73,17 @@ def _build_state_json(state: MarketState) -> dict:
         "btc_bid":       round(bid, 0),
         "btc_ask":       round(ask, 0),
         "up_price":      round(up_price, 4),
+        "up_bid":        round(up_bid, 4),
+        "up_ask":        round(up_ask, 4),
         "down_price":    round(down_price, 4),
+        "down_bid":      round(down_bid, 4),
+        "down_ask":      round(down_ask, 4),
         "edge":          edge,
         "edge_side":     "UP" if edge > 0 else "DOWN",
         "raw_score":     detail["raw_score"],
         "polymarket_implied": detail["polymarket_implied"],
         "signals":       detail["signals"],
         "weights":       detail["weights"],
-        "rsi":           detail["rsi"],
-        "rsi_initialized": detail["rsi_initialized"],
         "ema_fast":      round(ema_fast, 0),
         "ema_slow":      round(ema_slow, 0),
         "position_open": pos_open,

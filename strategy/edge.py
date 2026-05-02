@@ -33,10 +33,6 @@ def compute_edge_detailed(state: MarketState) -> dict:
     polymarket_implied = state.up_token_price - 0.50
     edge = raw_score - polymarket_implied
 
-    with state.lock:
-        rsi = state.rsi_value
-        rsi_init = state.rsi_initialized
-
     return {
         "edge":              round(edge, 4),
         "raw_score":         round(raw_score, 4),
@@ -48,6 +44,4 @@ def compute_edge_detailed(state: MarketState) -> dict:
             "momentum":    round(momentum, 4),
         },
         "weights": WEIGHTS,
-        "rsi":           round(rsi, 1),
-        "rsi_initialized": rsi_init,
     }

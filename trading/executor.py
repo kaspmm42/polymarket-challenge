@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 from feeds.state import MarketState
 from strategy.edge import compute_edge
 from strategy.sizing import kelly_size
-from strategy.signals import rsi_filter_passes
 from trading.client import build_client, place_market_order, get_best_ask, setup_allowances
 from monitor.logger import log_trade
 from monitor.state_persist import load_bankroll, save_bankroll
@@ -17,11 +16,7 @@ CLOB_SAMPLING_URL = f"{config.CLOB_API_URL}/sampling-markets"
 def _should_skip(state: MarketState, side: str, hour: int, cfg=None) -> bool:
     if cfg is None:
         cfg = config
-    if hour in cfg.HOUR_BLACKLIST:
-        return True
-    if not rsi_filter_passes(state, side):
-        return True
-    return False
+    return hour in cfg.HOUR_BLACKLIST
 
 async def run_executor(state: MarketState):
     client = build_client()
@@ -37,14 +32,10 @@ async def run_executor(state: MarketState):
         await asyncio.sleep(config.SIGNAL_INTERVAL_SEC)
 
         with state.lock:
-            position_open = state.position_open
-            bankroll      = state.bankroll
-            up_id         = state.up_token_id
-            down_id       = state.down_token_id
-            condition_id  = state.market_id
-
-        if position_open:
-            continue
+            bankroll     = state.bankroll
+            up_id        = state.up_token_id
+            down_id      = state.down_token_id
+            condition_id = state.market_id
         # In paper mode without a live market, use synthetic token ids
         if not up_id or not down_id:
             if config.TRADING_ENABLED:
@@ -68,13 +59,23 @@ async def run_executor(state: MarketState):
         size = min(size, bankroll)
 
         side     = "UP" if edge > 0 else "DOWN"
-        hour = datetime.now(timezone.utc).hour
+        now_utc = datetime.now(timezone.utc)
+        hour = now_utc.hour
         if _should_skip(state, side, hour):
+            continue
+
+        # Only enter in the first 90 seconds of each 5-minute market window
+        seconds_into_window = int(now_utc.timestamp()) % 300
+        if seconds_into_window > 90:
             continue
         token_id = up_id if side == "UP" else down_id
 
-        if token_id == "PAPER":
-            entry_price = round(0.50 + abs(edge) * 0.1, 4)  # synthetic price
+        if not config.TRADING_ENABLED:
+            # Use real Polymarket midpoint for paper trading
+            with state.lock:
+                entry_price = state.up_token_price if side == "UP" else state.down_token_price
+            if entry_price <= 0.10 or entry_price >= 0.90:
+                continue  # market not yet priced / already near resolution
         else:
             entry_price = get_best_ask(client, token_id)
         if entry_price is None or entry_price <= 0:
@@ -88,10 +89,11 @@ async def run_executor(state: MarketState):
         if not config.TRADING_ENABLED:
             # Paper trade: simulate full lifecycle
             with state.lock:
-                state.position_open  = True
-                state.position_side  = side
-                state.position_size  = size
-                state.bankroll      -= size
+                state.bankroll       -= size
+                state.open_positions += 1
+                state.position_open   = True
+                state.position_side   = side
+                state.position_size   = size
 
             log_trade({
                 "ts": time.time(),
@@ -115,10 +117,11 @@ async def run_executor(state: MarketState):
             continue
 
         with state.lock:
-            state.position_open  = True
-            state.position_side  = side
-            state.position_size  = size
-            state.bankroll      -= size
+            state.bankroll       -= size
+            state.open_positions += 1
+            state.position_open   = True
+            state.position_side   = side
+            state.position_size   = size
 
         log_trade({
             "ts": time.time(),
@@ -144,7 +147,8 @@ async def _simulate_resolution(state: MarketState, side: str, shares: float, ent
 
     with state.lock:
         state.bankroll      += payout
-        state.position_open  = False
+        state.open_positions = max(0, state.open_positions - 1)
+        state.position_open  = state.open_positions > 0
         bankroll = state.bankroll
 
     save_bankroll(bankroll)
@@ -201,7 +205,8 @@ async def _wait_resolution(state: MarketState, condition_id: str, side: str, sha
 
                 with state.lock:
                     state.bankroll      += payout
-                    state.position_open  = False
+                    state.open_positions = max(0, state.open_positions - 1)
+                    state.position_open  = state.open_positions > 0
                     bankroll = state.bankroll
 
                 save_bankroll(bankroll)
